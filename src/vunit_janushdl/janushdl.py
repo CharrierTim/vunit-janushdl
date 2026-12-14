@@ -8,22 +8,21 @@
 Interface for the JanusHDL simulator
 """
 
-from pathlib import Path
-from os import environ, makedirs
-from vunit.exceptions import CompileError
-from vunit.ostools import Process, write_file
-from vunit.color_printer import NO_COLOR_PRINTER
-from vunit.sim_if import SimulatorInterface, ListOfStringOption
-from vunit.sim_if import check_executable, check_output
-from vunit.vhdl_standard import VHDL
 import logging
 import subprocess
 import sys
+from os import environ, makedirs
+from pathlib import Path
+
+from vunit.color_printer import NO_COLOR_PRINTER
+from vunit.exceptions import CompileError
+from vunit.ostools import Process, file_exists, write_file
+from vunit.sim_if import ListOfStringOption, SimulatorInterface, check_executable, check_output
+from vunit.vhdl_standard import VHDL
 
 LOGGER = logging.getLogger(__name__)
 
-
-class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method
+class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method, disable=too-many-instance-attributes
     """
     Interface for the JanusHDL simulator
 
@@ -42,6 +41,13 @@ class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method
     sim_options = [
         ListOfStringOption("janushdl.sim_flags"),
     ]
+
+    @classmethod
+    def supports_coverage(cls):
+        """
+        Returns True when the simulator supports coverage
+        """
+        return True
 
     @classmethod
     def from_args(cls, args, output_path, **kwargs):
@@ -70,6 +76,7 @@ class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method
         self._work_path = Path(output_path)
         self._file_list = self._work_path / "files.f"
         self._cache = self._work_path / "analysis.jcache"
+        self._coverage_files = set()
 
     def has_valid_exit_code(self):  # pylint: disable=arguments-differ
         """
@@ -175,6 +182,11 @@ class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method
         if config.sim_options.get("disable_ieee_warnings", False):
             cmd += ["--ieee-warnings", "off"]
 
+        if config.sim_options.get("enable_coverage", False):
+            coverage_file_path = str(Path(output_path) / "coverage.jcov")
+            self._coverage_files.add(coverage_file_path)
+            cmd += ["--coverage-db", f"{coverage_file_path}"]
+
         wave_file = Path(output_path) / self.name / f"{config.entity_name}.jhw"
         if self._gui:
             makedirs(wave_file.parent, exist_ok=True)
@@ -194,3 +206,30 @@ class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method
             subprocess.call([str(Path(self._prefix) / "jhdlw"), str(wave_file)])
 
         return status
+
+    def merge_coverage(self, file_name, args=None):
+        """
+        Merge coverage from all test cases.
+        """
+        coverage_files = []
+
+        for coverage_file in self._coverage_files:
+            if file_exists(coverage_file):
+                coverage_files.append(coverage_file)
+            else:
+                LOGGER.warning("Missing coverage file: %s", coverage_file)
+
+        jhdl_coverage_merge_cmd = [
+            str(Path(self._prefix) / self.executable),
+            "coverage",
+            "merge",
+            "-o",
+            str(Path(file_name).with_suffix(suffix=".jcov")),
+        ]
+
+        jhdl_coverage_merge_cmd.extend(coverage_files)
+
+        print(f"Merging coverage files into {file_name!s}.jcov...")
+        jhdl_coverage_merge_process = Process(jhdl_coverage_merge_cmd, env=self.get_env())
+        jhdl_coverage_merge_process.consume_output()
+        print("Done merging coverage files")
