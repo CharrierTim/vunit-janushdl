@@ -185,7 +185,7 @@ class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method,
         if config.sim_options.get("enable_coverage", False):
             coverage_file_path = str(Path(output_path) / "coverage.jcov")
             self._coverage_files.add(coverage_file_path)
-            cmd += ["--coverage-db", f"{coverage_file_path}"]
+            cmd += ["--coverage", "--coverage-db", f"{coverage_file_path}"]
 
         wave_file = Path(output_path) / self.name / f"{config.entity_name}.jhw"
         if self._gui:
