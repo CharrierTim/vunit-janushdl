@@ -22,6 +22,7 @@ from vunit.vhdl_standard import VHDL
 
 LOGGER = logging.getLogger(__name__)
 
+
 class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method, disable=too-many-instance-attributes
     """
     Interface for the JanusHDL simulator
@@ -182,17 +183,22 @@ class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method,
         if config.sim_options.get("disable_ieee_warnings", False):
             cmd += ["--ieee-warnings", "off"]
 
+        sim_flags = config.sim_options.get("janushdl.sim_flags", [])
         if config.sim_options.get("enable_coverage", False):
             coverage_file_path = str(Path(output_path) / "coverage.jcov")
             self._coverage_files.add(coverage_file_path)
-            cmd += ["--coverage", "--coverage-db", f"{coverage_file_path}"]
+
+            # Don't overwrite user coverage kinds flag(s), but add the default `--coverage` if no coverage flags are present
+            if not any(flag == "--coverage" or flag.startswith("--coverage=") for flag in sim_flags):
+                cmd.append("--coverage")
+            cmd += ["--coverage-db", coverage_file_path]
 
         wave_file = Path(output_path) / self.name / f"{config.entity_name}.jhw"
         if self._gui:
             makedirs(wave_file.parent, exist_ok=True)
             cmd += ["--wave", str(wave_file)]
 
-        cmd += config.sim_options.get("janushdl.sim_flags", [])
+        cmd += sim_flags
 
         print(subprocess.list2cmdline(cmd))
         status = True
