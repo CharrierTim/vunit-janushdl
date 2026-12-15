@@ -225,6 +225,10 @@ class JanusHDLInterface(SimulatorInterface):  # pylint: disable=abstract-method,
             else:
                 LOGGER.warning("Missing coverage file: %s", coverage_file)
 
+        if not coverage_files:
+            LOGGER.warning("No coverage files found to merge")
+            return
+
         jhdl_coverage_merge_cmd = [
             str(Path(self._prefix) / self.executable),
             "coverage",
